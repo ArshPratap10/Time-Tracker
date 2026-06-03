@@ -41,19 +41,74 @@
     return audioCtx;
   }
 
-  function beep(freq, duration = 180) {
+  /**
+   * Play a loud metallic "ting" bell sound.
+   * Uses layered oscillators for a rich, piercing tone.
+   * @param {number} freq  - base frequency (Hz)
+   * @param {number} duration - length in ms
+   * @param {number} volume - 0..1  (default 1 = max)
+   */
+  function beep(freq, duration = 300, volume = 1) {
     try {
       const ctx = getAudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.25, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration / 1000);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + duration / 1000);
+      const t = ctx.currentTime;
+      const dur = duration / 1000;
+
+      // Master gain — LOUD
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(volume, t);
+      master.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      master.connect(ctx.destination);
+
+      // Layer 1: fundamental sine
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'sine';
+      osc1.frequency.value = freq;
+      const g1 = ctx.createGain();
+      g1.gain.value = 0.6;
+      osc1.connect(g1).connect(master);
+      osc1.start(t);
+      osc1.stop(t + dur);
+
+      // Layer 2: bright triangle harmonic (2×)
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'triangle';
+      osc2.frequency.value = freq * 2;
+      const g2 = ctx.createGain();
+      g2.gain.value = 0.35;
+      osc2.connect(g2).connect(master);
+      osc2.start(t);
+      osc2.stop(t + dur);
+
+      // Layer 3: high shimmer (3×) for metallic character
+      const osc3 = ctx.createOscillator();
+      osc3.type = 'sine';
+      osc3.frequency.value = freq * 3;
+      const g3 = ctx.createGain();
+      g3.gain.value = 0.15;
+      osc3.connect(g3).connect(master);
+      osc3.start(t);
+      osc3.stop(t + dur);
     } catch (_) { /* silent fail */ }
+  }
+
+  /**
+   * Play a loud, repeating alarm ting pattern (6 hits).
+   * Designed to be unmissable.
+   */
+  function playAlarm() {
+    // Pattern: 6 rapid ting hits, alternating pitch
+    const schedule = [
+      { delay: 0,    freq: 1200, dur: 250 },
+      { delay: 300,  freq: 1600, dur: 200 },
+      { delay: 550,  freq: 1200, dur: 250 },
+      { delay: 850,  freq: 1600, dur: 200 },
+      { delay: 1200, freq: 1000, dur: 350 },
+      { delay: 1650, freq: 1400, dur: 400 },
+    ];
+    schedule.forEach(({ delay, freq, dur }) => {
+      setTimeout(() => beep(freq, dur, 1), delay);
+    });
   }
 
   // ─── DOM References ───
@@ -290,7 +345,7 @@
     // 10-second warning beep
     if (remainingSec === 10 && !warnPlayed) {
       warnPlayed = true;
-      beep(BEEP_FREQ_WARN, 150);
+      beep(BEEP_FREQ_WARN, 200, 0.8);
     }
 
     if (remainingSec <= 0) {
@@ -309,10 +364,8 @@
     dom.btnStart.disabled = false;
     dom.btnPause.disabled = true;
 
-    // Beep pattern
-    beep(BEEP_FREQ_END, 300);
-    setTimeout(() => beep(BEEP_FREQ_END, 300), 400);
-    setTimeout(() => beep(BEEP_FREQ_END, 500), 800);
+    // LOUD alarm ting pattern
+    playAlarm();
 
     toast('⏱ Time\'s up! Log your attempt.', 'error');
   }
